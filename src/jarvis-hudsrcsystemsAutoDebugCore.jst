@@ -1,0 +1,193 @@
+import React, { useEffect, useRef, useState } from "react";
+
+/**
+ * AutoDebugCore v2
+ * - Always-visible bottom-right holographic ring
+ * - FPS counter (measured via RAF)
+ * - JS memory usage (performance.memory when available)
+ * - navigator.deviceMemory hint (if available)
+ * - Captures window errors and speaks them aloud
+ * - Small expandable log and "attempt repair" stub
+ */
+
+export default function AutoDebugCore({ children }) {
+  const [logs, setLogs] = useState([]);
+  const [fps, setFps] = useState(0);
+  const [memInfo, setMemInfo] = useState({ usedMB: null, totalJSHeapMB: null, deviceMemoryGB: null });
+  const [open, setOpen] = useState(false);
+  const rafRef = useRef(null);
+  const lastFrameRef = useRef(performance.now());
+  const frameCountRef = useRef(0);
+  const lastFpsTickRef = useRef(performance.now());
+
+  // Helper: push a log (keeps last 20)
+  const pushLog = (text) => {
+    setLogs((s) => [...s.slice(-18), `${new Date().toLocaleTimeString()} • ${text}`]);
+  };
+
+  // Voice speak
+  const speak = (text) => {
+    try {
+      const synth = window.speechSynthesis;
+      const utt = new SpeechSynthesisUtterance(text);
+      // prefer British-like voice if available
+      const voices = synth.getVoices();
+      const pref = voices.find((v) => /brit/i.test(v.lang) || /hazel|english/i.test(v.name));
+      if (pref) utt.voice = pref;
+      utt.rate = 1;
+      synth.speak(utt);
+    } catch (e) {
+      console.warn("TTS failed:", e);
+    }
+  };
+
+  // Error handler
+  useEffect(() => {
+    const onError = (event) => {
+      const msg = event?.message || String(event);
+      pushLog(`[ERROR] ${msg}`);
+      speak(`Sir, a system fault has been detected: ${msg}. I am analyzing.`);
+      // Example quick analysis -> attempt auto-repair stub
+      if (msg.includes("Failed to resolve import")) {
+        pushLog("AutoDebugCore: detected missing import - suggesting install or fallback.");
+        // stub: we could show a fix suggestion in UI or attempt dynamic import
+      }
+      // prevent default console noise (but still show in devtools)
+      // event.preventDefault();
+    };
+
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", (ev) => {
+      pushLog(`[UNHANDLED PROMISE] ${ev.reason?.message || ev.reason}`);
+      speak("Unhandled promise rejection reported.");
+    });
+
+    return () => {
+      window.removeEventListener("error", onError);
+    };
+  }, []);
+
+  // FPS loop
+  useEffect(() => {
+    function tick(now) {
+      frameCountRef.current++;
+      const delta = now - lastFpsTickRef.current;
+      if (delta >= 1000) {
+        setFps(Math.round((frameCountRef.current * 1000) / delta));
+        frameCountRef.current = 0;
+        lastFpsTickRef.current = now;
+      }
+      // memory info (if available)
+      if (performance && performance.memory) {
+        const info = performance.memory; // bytes
+        const usedMB = Math.round((info.usedJSHeapSize / 1024 / 1024) * 10) / 10;
+        const totalMB = Math.round((info.totalJSHeapSize / 1024 / 1024) * 10) / 10;
+        setMemInfo((m) => ({ ...m, usedMB, totalJSHeapMB: totalMB }));
+      } else if (navigator.deviceMemory) {
+        setMemInfo((m) => ({ ...m, deviceMemoryGB: navigator.deviceMemory }));
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    }
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, []);
+
+  // Simple UI actions
+  const attemptRepair = () => {
+    pushLog("AutoDebugCore: attempting quick diagnostics...");
+    speak("Attempting quick diagnostics now, sir.");
+    // stub - user may extend: attempt code patches, reload modules, re-fetch assets, etc.
+    setTimeout(() => {
+      pushLog("AutoDebugCore: diagnostics complete. No automatic fixes applied.");
+      speak("Diagnostics complete. No automatic fixes applied.");
+    }, 1500);
+  };
+
+  const clearLogs = () => {
+    setLogs([]);
+    pushLog("Logs cleared.");
+  };
+
+  // Keep some initial info
+  useEffect(() => {
+    pushLog("AutoDebugCore initialized.");
+    if (navigator.userAgent) pushLog(`UA: ${navigator.userAgent.split(" ").slice(0,3).join(" ")}`);
+    if (navigator.deviceMemory) setMemInfo((m) => ({ ...m, deviceMemoryGB: navigator.deviceMemory }));
+  }, []);
+
+  return (
+    <>
+      {children}
+      {/* Auto Debug HUD */}
+      <div className={`adc-container ${open ? "adc-open" : ""}`} aria-hidden={!open}>
+        <div className="adc-ring" onClick={() => setOpen((s) => !s)}>
+          <div className="adc-ring-core" />
+          <svg className="adc-ring-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+            <circle cx="50" cy="50" r="40" className="adc-ring-outline" />
+          </svg>
+          <div className="adc-stats">
+            <div className="adc-fps">{fps} FPS</div>
+            <div className="adc-mem">{memInfo.usedMB ? `${memInfo.usedMB} MB` : (memInfo.deviceMemoryGB ? `${memInfo.deviceMemoryGB} GB` : `—`)}</div>
+          </div>
+        </div>
+
+        <div className="adc-panel" role="dialog" aria-label="Auto Debug Console">
+          <div className="adc-header">
+            <div>JARVIS Debug Core</div>
+            <div className="adc-controls">
+              <button onClick={attemptRepair}>Attempt Repair</button>
+              <button onClick={clearLogs}>Clear</button>
+              <button onClick={() => setOpen(false)}>Close</button>
+            </div>
+          </div>
+
+          <div className="adc-body">
+            <div className="adc-info">
+              <div>FPS: <strong>{fps}</strong></div>
+              <div>JS Heap: <strong>{memInfo.totalJSHeapMB ? `${memInfo.usedMB} / ${memInfo.totalJSHeapMB} MB` : "n/a"}</strong></div>
+              <div>Device Mem: <strong>{memInfo.deviceMemoryGB ? `${memInfo.deviceMemoryGB} GB` : "n/a"}</strong></div>
+            </div>
+
+            <div className="adc-logs">
+              {logs.length === 0 ? <div className="adc-log-empty">No logs yet</div> :
+                logs.slice().reverse().map((l, i) => <div key={i} className="adc-log-line">{l}</div>)
+              }
+            </div>
+          </div>
+
+          <div className="adc-footer">
+            <small>AutoDebugCore v2 — always-on diagnostics</small>
+          </div>
+        </div>
+      </div>
+
+      {/* Inline styles (scoped) */}
+      <style>{`
+        .adc-container { position: fixed; right: 18px; bottom: 18px; z-index: 9999; display:flex; align-items:flex-end; gap:12px; pointer-events: none; }
+        .adc-ring { width:86px; height:86px; border-radius:999px; position:relative; cursor:pointer; pointer-events:auto; display:flex; align-items:center; justify-content:center; }
+        .adc-ring-core { width:18px; height:18px; border-radius:50%; background:rgba(0,230,255,0.95); box-shadow:0 0 14px rgba(0,230,255,0.85), inset 0 0 8px rgba(0,200,255,0.5); transform:translateZ(0); }
+        .adc-ring-svg { position:absolute; width:100%; height:100%; left:0; top:0; transform-origin:center; animation: adc-rotate 12s linear infinite; filter:drop-shadow(0 0 12px rgba(0,200,255,0.3)); }
+        .adc-ring-outline { fill:none; stroke:rgba(0,230,255,0.15); stroke-width:2; stroke-dasharray: 6 8; stroke-linecap:round; }
+        .adc-stats { position:absolute; bottom:-28px; left:50%; transform:translateX(-50%); text-align:center; color:#aefcff; font-size:11px; text-shadow:0 0 6px rgba(0,200,255,0.25); }
+        .adc-fps { font-weight:700; }
+        .adc-panel { width:360px; max-width: calc(100vw - 40px); background: linear-gradient(180deg, rgba(0,10,15,0.7), rgba(0,0,0,0.6)); border:1px solid rgba(0,220,255,0.14); backdrop-filter: blur(8px); color:#bffcff; pointer-events:auto; padding:10px; border-radius:12px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); transform: translateY(22px) scale(0.96); opacity:0; transition: all 240ms cubic-bezier(.2,.9,.2,1); display:flex; flex-direction:column; }
+        .adc-open .adc-panel { transform: translateY(0) scale(1); opacity:1; }
+        .adc-header { display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:13px; margin-bottom:8px; gap:8px; }
+        .adc-controls button { margin-left:8px; background:transparent; border:1px solid rgba(0,230,255,0.16); color:#bffcff; padding:6px 8px; border-radius:8px; cursor:pointer; }
+        .adc-body { display:flex; gap:12px; }
+        .adc-info { width:140px; font-size:13px; background:rgba(0,0,0,0.15); padding:8px; border-radius:8px; border:1px solid rgba(0,230,255,0.04); }
+        .adc-logs { flex:1; max-height:140px; overflow:auto; background:rgba(0,0,0,0.06); padding:8px; border-radius:8px; border:1px solid rgba(0,230,255,0.04); font-size:12px; }
+        .adc-log-line { color:#d4fbff; opacity:0.95; margin-bottom:6px; }
+        .adc-log-empty { color:#87f0ff66; }
+        .adc-footer { margin-top:8px; text-align:right; font-size:11px; color:#87f0ff77; }
+        @keyframes adc-rotate { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
+        /* make it accessible on narrow screens */
+        @media (max-width:520px) {
+          .adc-panel { width: 92vw; }
+          .adc-container { right:8px; bottom:8px; }
+        }
+      `}</style>
+    </>
+  );
+}
+

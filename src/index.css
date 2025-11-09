@@ -1,0 +1,70 @@
+body {
+  background-color: black;
+  margin: 0;
+  overflow: hidden;
+  font-family: 'Orbitron', sans-serif;
+  color: cyan;
+}
+
+.hud {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.center {
+  z-index: 2;
+}
+
+.title {
+  font-size: 4em;
+  color: cyan;
+  text-shadow: 0 0 20px cyan, 0 0 40px cyan;
+}
+
+.subtitle {
+  font-size: 1.5em;
+  color: #00ffffaa;
+}
+
+.time {
+  margin-top: 20px;
+  font-size: 2em;
+  color: #0ff;
+}
+
+.ring {
+  position: absolute;
+  width: 400px;
+  height: 400px;
+  border: 2px solid cyan;
+  border-radius: 50%;
+  box-shadow: 0 0 20px cyan, 0 0 60px cyan inset;
+  animation: rotate 10s linear infinite;
+}
+
+@keyframes rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.scanner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: cyan;
+  animation: scan 3s linear infinite;
+  box-shadow: 0 0 20px cyan;
+}
+
+@keyframes scan {
+  0% { top: 0; }
+  50% { top: calc(100% - 2px); }
+  100% { top: 0; }
+}
